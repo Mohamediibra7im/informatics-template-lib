@@ -1,0 +1,66 @@
+# Runs the site and its PDF renderer on our server. Needs a .env file beside
+# this one (see .env.example). nginx on the host forwards to 127.0.0.1:3020.
+name: informatics-template-lib
+
+# Other sites share this server: ours waits its turn when the processor is
+# busy and keeps 30 MB of logs per container.
+x-common: &common
+  cpu_shares: 512 # half the usual weight, and only while others want it too
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  # Keep exactly one: the admin login limit lives in its memory.
+  web:
+    <<: *common
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SITE_URL: &site https://templates.hnuicpc.tech
+      labels: &labels
+        app: informatics-template-lib
+    mem_limit: 512m # measured: 90 MB idle, 254 MB after 800 heavy pages
+    healthcheck:
+      # A static page on purpose: a page that reads the database would keep it awake.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/robots.txt').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 60s
+      start_period: 60s
+      start_interval: 2s
+    env_file: .env
+    environment:
+      NEXT_PUBLIC_SITE_URL: *site
+      PDF_SERVICE_URL: http://pdf:8080
+    ports: ["127.0.0.1:3020:3000"]
+
+  # No published port: only the site can reach it.
+  pdf:
+    <<: *common
+    build:
+      context: pdf-service
+      labels: *labels
+    mem_limit: 1g # measured: 40 MB idle, about 220 MB for each very large PDF
+    cpus: 2 # each PDF keeps one core busy; people can ask for many at once
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 60s
+      start_period: 60s
+      start_interval: 2s
+    environment:
+      PDF_SERVICE_TOKEN: ${PDF_SERVICE_TOKEN:?missing in .env}
+
+  # Only for deploy/deploy.sh: updates the database, then exits.
+  migrate:
+    profiles: [tools]
+    build:
+      context: .
+      target: build
+      args:
+        NEXT_PUBLIC_SITE_URL: *site
+      labels: *labels
+    mem_limit: 512m
+    env_file: .env
+    command: npx drizzle-kit migrate

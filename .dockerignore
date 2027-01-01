@@ -6,3 +6,4 @@ node_modules
 *.tsbuildinfo
 pdf-service
 docs
+deploy
