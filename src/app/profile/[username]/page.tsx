@@ -72,7 +72,6 @@ export default async function UserProfilePage({ params }: { params: Promise<{ us
     .select({
       id: users.id,
       username: users.username,
-      email: users.email,
       createdAt: users.createdAt,
       name: userProfiles.name,
       bio: userProfiles.bio,

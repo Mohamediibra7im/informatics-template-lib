@@ -7,6 +7,13 @@ import {
   createSession,
   setSessionCookie,
 } from "@/lib/auth";
+import { clientIp } from "@/lib/client-ip";
+import { createThrottle, tooManyAttempts } from "@/lib/throttle";
+
+// Two limits, because a whole classroom can share one address: a low one for
+// each account from that address, and a higher one for the address itself.
+const perAccount = createThrottle(5);
+const perAddress = createThrottle(50);
 
 export async function POST(request: Request) {
   try {
@@ -26,6 +33,11 @@ export async function POST(request: Request) {
 
     const loginLower = login.trim().toLowerCase();
 
+    const ip = clientIp(request);
+    const accountKey = `${ip} ${loginLower}`;
+    const wait = perAccount.hit(accountKey) || perAddress.hit(ip);
+    if (wait) return tooManyAttempts(wait);
+
     // Find user by username or email
     const [user] = await db
       .select()
@@ -43,6 +55,9 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+
+    perAccount.clear(accountKey);
+    perAddress.undo(ip);
 
     if (!user.emailVerified) {
       return NextResponse.json(
