@@ -1,6 +1,6 @@
 # pdf-service: Node + tectonic (single-binary LaTeX engine).
 # Deploy on Cloud Run / Fly / Railway. Stateless, no app env needed.
-FROM node:20-bookworm-slim
+FROM node:24-bookworm-slim
 
 # tectonic runtime deps + CA certs (first compile fetches packages, then cached)
 RUN apt-get update && apt-get install -y --no-install-recommends \
