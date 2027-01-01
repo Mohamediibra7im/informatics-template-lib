@@ -1,6 +1,10 @@
 import type { MetadataRoute } from "next";
 import { getDb } from "@/db";
 import { categories, templates } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+
+// The build has no database, so a page made then would miss every template.
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl =
@@ -34,7 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const db = getDb();
     if (db) {
-      const cats = await db.select({ slug: categories.slug }).from(categories);
+      const cats = await db.select({ slug: categories.slug }).from(categories).where(eq(categories.hidden, false));
       for (const cat of cats) {
         entries.push({
           url: `${baseUrl}/category/${cat.slug}`,
@@ -46,7 +50,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
       const tmpls = await db
         .select({ slug: templates.slug, updatedAt: templates.updatedAt })
-        .from(templates);
+        .from(templates)
+        .innerJoin(categories, eq(templates.categoryId, categories.id))
+        .where(and(eq(templates.hidden, false), eq(categories.hidden, false)));
       for (const tmpl of tmpls) {
         entries.push({
           url: `${baseUrl}/template/${tmpl.slug}`,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { userCollections, userCollectionMembers, users } from "@/db/schema";
-import { eq, and, or, ilike } from "drizzle-orm";
+import { eq, and, or } from "drizzle-orm";
 import { getSessionFromCookie } from "@/lib/auth";
 
 export async function GET(
@@ -31,7 +31,6 @@ export async function GET(
       name: userCollections.name,
       ownerId: userCollections.userId,
       ownerUsername: users.username,
-      ownerEmail: users.email,
     })
     .from(userCollections)
     .innerJoin(users, eq(userCollections.userId, users.id))
@@ -65,7 +64,6 @@ export async function GET(
       memberId: userCollectionMembers.id,
       userId: users.id,
       username: users.username,
-      email: users.email,
       role: userCollectionMembers.role,
       addedAt: userCollectionMembers.createdAt,
     })
@@ -78,7 +76,6 @@ export async function GET(
     owner: {
       id: collection.ownerId,
       username: collection.ownerUsername,
-      email: collection.ownerEmail,
     },
     collaborators,
   });
@@ -134,13 +131,12 @@ export async function POST(
     .select({
       id: users.id,
       username: users.username,
-      email: users.email,
     })
     .from(users)
     .where(
       or(
-        ilike(users.username, queryStr),
-        ilike(users.email, queryStr)
+        eq(users.username, queryStr.toLowerCase()),
+        eq(users.email, queryStr.toLowerCase())
       )
     )
     .limit(1);
@@ -196,7 +192,6 @@ export async function POST(
       memberId: newMember.id,
       userId: targetUser.id,
       username: targetUser.username,
-      email: targetUser.email,
       role: newMember.role,
       addedAt: newMember.createdAt,
     },

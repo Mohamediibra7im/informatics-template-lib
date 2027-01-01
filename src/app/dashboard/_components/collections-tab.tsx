@@ -128,12 +128,12 @@ export function CollectionsTab({
   const [targetCollForMembers, setTargetCollForMembers] = useState<Collection | null>(null);
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersList, setMembersList] = useState<CollectionMember[]>([]);
-  const [ownerInfo, setOwnerInfo] = useState<{ id: number; username: string; email: string } | null>(null);
+  const [ownerInfo, setOwnerInfo] = useState<{ id: number; username: string } | null>(null);
   const [isCurrentOwner, setIsCurrentOwner] = useState(true);
 
   // Invite Search States
   const [inviteSearchQuery, setInviteSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<{ id: number; username: string; email: string }[]>([]);
+  const [searchResults, setSearchResults] = useState<{ id: number; username: string }[]>([]);
   const [searchingUsers, setSearchingUsers] = useState(false);
   const [invitingUser, setInvitingUser] = useState(false);
   const [removingUserId, setRemovingUserId] = useState<number | null>(null);
@@ -658,7 +658,6 @@ export function CollectionsTab({
                         >
                           <div className="flex items-center gap-1.5">
                             <span className="font-bold text-primary">@{u.username}</span>
-                            <span className="text-[10px] text-muted-foreground">({u.email})</span>
                           </div>
                           <span className="text-[9px] uppercase font-bold text-primary flex items-center gap-1">
                             <UserCheck className="h-3 w-3" /> Add
@@ -700,9 +699,6 @@ export function CollectionsTab({
                           <div className="font-bold text-foreground truncate">
                             @{ownerInfo.username}
                           </div>
-                          <div className="text-[10px] text-muted-foreground/50 truncate">
-                            {ownerInfo.email}
-                          </div>
                         </div>
                       </div>
                       <span className="text-[9px] uppercase font-extrabold px-2 py-0.5 bg-amber-400/10 border border-amber-400/30 text-amber-400 shrink-0">
@@ -719,9 +715,6 @@ export function CollectionsTab({
                         <div className="min-w-0">
                           <div className="font-bold text-foreground truncate">
                             @{m.username}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground/50 truncate">
-                            {m.email}
                           </div>
                         </div>
                       </div>

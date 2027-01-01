@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
-import { or, ilike, ne, and } from "drizzle-orm";
+import { or, eq, ilike, ne, and } from "drizzle-orm";
 import { getSessionFromCookie } from "@/lib/auth";
 
 export async function GET(request: Request) {
@@ -21,13 +21,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Database unavailable" }, { status: 500 });
   }
 
-  // Find registered users matching username or email, excluding requester
-  const searchPattern = `%${q}%`;
+  // Part of a username is enough. An email must be complete, and is never
+  // sent back: otherwise any user could collect everyone's address.
+  const searchPattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
   const results = await db
     .select({
       id: users.id,
       username: users.username,
-      email: users.email,
     })
     .from(users)
     .where(
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
         ne(users.id, session.userId),
         or(
           ilike(users.username, searchPattern),
-          ilike(users.email, searchPattern)
+          eq(users.email, q.toLowerCase())
         )
       )
     )
