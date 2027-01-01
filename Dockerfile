@@ -3,7 +3,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-# Placeholders so module-level env checks pass during build; real values are Fly secrets at runtime.
+# The public address is written into the pages at build time.
+ARG NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+# Placeholders so module-level env checks pass during build; real values come from the environment at runtime.
 RUN JWT_SECRET=build-only ADMIN_PASSWORD=build-only npm run build
 
 FROM node:24-slim

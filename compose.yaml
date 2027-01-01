@@ -1,0 +1,36 @@
+# Runs the site and its PDF renderer on our server. Needs a .env file beside
+# this one (see .env.example). nginx on the host forwards to 127.0.0.1:3020.
+name: informatics-template-lib
+
+# Other sites share this server: ours may not take all of its memory, waits
+# its turn when the processor is busy, and keeps 30 MB of logs per container.
+x-limits: &limits
+  mem_limit: 1g
+  cpu_shares: 512 # half the usual weight, and only while others want it too
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  # Keep exactly one: the admin login limit lives in its memory.
+  web:
+    <<: *limits
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SITE_URL: &site https://templates.hnuicpc.tech
+    env_file: .env
+    environment:
+      NEXT_PUBLIC_SITE_URL: *site
+      PDF_SERVICE_URL: http://pdf:8080
+    ports: ["127.0.0.1:3020:3000"]
+
+  # No published port: only the site can reach it.
+  pdf:
+    <<: *limits
+    build: pdf-service
+    environment:
+      PDF_SERVICE_TOKEN: ${PDF_SERVICE_TOKEN:?missing in .env}
