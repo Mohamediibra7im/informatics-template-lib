@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { getDb, schema } from "@/db";
 import { eq, and, desc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -6,6 +7,9 @@ import { sendApprovalEmail, sendRejectionEmail, sendChangesRequestedEmail } from
 import { snapshotTemplate } from "@/lib/template-history";
 
 export async function GET() {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 
@@ -18,6 +22,9 @@ export async function GET() {
 }
 
 export async function DELETE(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 
@@ -121,6 +128,9 @@ export async function DELETE(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 

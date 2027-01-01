@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/db";
 import { siteSettings } from "@/db/schema";
 
 export async function GET() {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 
@@ -17,6 +21,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 

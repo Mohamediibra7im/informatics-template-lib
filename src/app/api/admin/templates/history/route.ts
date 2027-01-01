@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { getDb, schema } from "@/db";
 import { desc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -8,6 +9,9 @@ export const dynamic = "force-dynamic";
 
 // GET /api/admin/templates/history?templateId=123  -> list snapshots (newest first)
 export async function GET(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 
@@ -30,6 +34,9 @@ export async function GET(request: Request) {
 
 // POST /api/admin/templates/history  { historyId }  -> revert template to that snapshot
 export async function POST(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 
@@ -104,6 +111,9 @@ export async function POST(request: Request) {
 //   ?id=5                          single
 //   body { ids: [1,2,3] }          bulk
 export async function DELETE(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 

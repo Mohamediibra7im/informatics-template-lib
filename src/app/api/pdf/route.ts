@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
+import { clientIp } from "@/lib/client-ip";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+// One address may have this many PDFs in progress, so it cannot fill the whole
+// queue of the pdf-service (see MAX_WAITING there). Not lower: a whole
+// classroom can share one address.
+const MAX_PER_IP = 4;
+const inProgress = new Map<string, number>();
 
 interface Topic {
   title?: string;
@@ -48,6 +55,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "no topics to render" }, { status: 400 });
   }
 
+  const ip = clientIp(request);
+  const mine = inProgress.get(ip) ?? 0;
+  if (mine >= MAX_PER_IP) {
+    return NextResponse.json(
+      { error: "Too many PDFs at once. Try again in a moment." },
+      { status: 429, headers: { "Retry-After": "10" } }
+    );
+  }
+  inProgress.set(ip, mine + 1);
+
   try {
     const res = await fetch(`${serviceUrl.replace(/\/$/, "")}/generate`, {
       method: "POST",
@@ -58,9 +75,17 @@ export async function POST(request: Request) {
           : {}),
       },
       body: JSON.stringify(payload),
-      // compile can take a few seconds on cold start
-      signal: AbortSignal.timeout(60_000),
+      // Stop when the visitor leaves or after a minute. The pdf-service then
+      // stops the compile too.
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]),
     });
+
+    if (res.status === 503) {
+      return NextResponse.json(
+        { error: "The PDF service is busy. Try again in a moment." },
+        { status: 503, headers: { "Retry-After": "10" } }
+      );
+    }
 
     if (!res.ok) {
       // log upstream reason server-side (pm2/next logs); never leak to client
@@ -80,7 +105,12 @@ export async function POST(request: Request) {
       },
     });
   } catch (err) {
+    if (request.signal.aborted) return new NextResponse(null, { status: 499 });
     console.error(`pdf-service fetch failed @ ${serviceUrl}:`, err);
     return NextResponse.json({ error: "PDF service unavailable" }, { status: 502 });
+  } finally {
+    const left = (inProgress.get(ip) ?? 1) - 1;
+    if (left > 0) inProgress.set(ip, left);
+    else inProgress.delete(ip);
   }
 }

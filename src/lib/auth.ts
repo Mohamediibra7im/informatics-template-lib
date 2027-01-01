@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import { scryptSync, randomBytes, timingSafeEqual } from "crypto";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
@@ -113,6 +114,14 @@ export async function verifyAdminSession(token: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+// Second check inside every admin API handler, in case proxy.ts is bypassed.
+// Returns the 401 response to send, or null when the caller is an admin.
+export async function requireAdmin(): Promise<NextResponse | null> {
+  const token = (await cookies()).get("admin_session")?.value;
+  if (token && (await verifyAdminSession(token))) return null;
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 }
 
 // ─── Cookie Helpers ──────────────────────────────────────────────

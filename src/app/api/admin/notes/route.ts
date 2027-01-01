@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { join } from "path";
 
 const NOTES_DIR = join(process.cwd(), "templates_notes");
 
 export async function GET(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get("slug");
   
@@ -23,6 +27,9 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   const body = await request.json();
   const { slug, content } = body;
 
