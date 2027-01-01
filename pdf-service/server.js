@@ -14,6 +14,9 @@ const PORT = process.env.PORT || 8080;
 // Bind loopback only by default — on a VPS this must not face the internet.
 const HOST = process.env.HOST || "127.0.0.1";
 const MAX_BODY = 8 * 1024 * 1024; // 8 MB payload cap
+// Each compile keeps one core busy. The container gets two (see compose.yaml).
+const MAX_RUNNING = 2;
+const MAX_WAITING = 10; // more than this get a 503
 // Shared secret. When set, /generate requires "Authorization: Bearer <token>".
 // Required for public hosting (Fly/Railway); optional for loopback/dev.
 const TOKEN = process.env.PDF_SERVICE_TOKEN || "";
@@ -54,12 +57,44 @@ function validate(p) {
   return null;
 }
 
-function runTectonic(dir) {
+let running = 0;
+const waiting = [];
+
+// Resolves when it is this request's turn. Rejects if the caller leaves first.
+function takeTurn(signal) {
+  if (running < MAX_RUNNING) {
+    running++;
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const next = () => {
+      signal.removeEventListener("abort", leave);
+      resolve();
+    };
+    const leave = () => {
+      waiting.splice(waiting.indexOf(next), 1);
+      reject(signal.reason);
+    };
+    waiting.push(next);
+    signal.addEventListener("abort", leave, { once: true });
+  });
+}
+
+// Hands the place to the next in line, or frees it.
+function endTurn() {
+  const next = waiting.shift();
+  if (next) next();
+  else running--;
+}
+
+function runTectonic(dir, signal) {
   return new Promise((resolve, reject) => {
     // tectonic: offline (cached), no shell-escape (default). Untrusted TeX safe.
     const proc = spawn("tectonic", ["main.tex", "--outdir", dir, "--chatter", "minimal"], {
       cwd: dir,
       env: { ...process.env },
+      signal, // kills the compile when the caller leaves
+      killSignal: "SIGKILL",
     });
     let stderr = "";
     proc.stderr.on("data", (d) => (stderr += d.toString()));
@@ -72,7 +107,7 @@ function runTectonic(dir) {
   });
 }
 
-async function generate(payload) {
+async function generate(payload, signal) {
   const err = validate(payload);
   if (err) return { status: 400, error: err };
 
@@ -84,10 +119,11 @@ async function generate(payload) {
     await Promise.all(
       snippets.map((s) => fs.writeFile(path.join(dir, s.name), s.code, "utf8"))
     );
-    await runTectonic(dir);
+    await runTectonic(dir, signal);
     const pdf = await fs.readFile(path.join(dir, "main.pdf"));
     return { status: 200, pdf };
   } catch (e) {
+    if (signal.aborted) throw e;
     // Extract line number from error message and dump context
     const lineMatch = e.message.match(/main\.tex:(\d+)/);
     if (lineMatch) {
@@ -121,10 +157,23 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: "unauthorized" }));
       return;
     }
+    const caller = new AbortController();
+    res.on("close", () => caller.abort());
     try {
       const raw = await readBody(req);
       const payload = JSON.parse(raw);
-      const result = await generate(payload);
+      if (running >= MAX_RUNNING && waiting.length >= MAX_WAITING) {
+        res.writeHead(503, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "busy" }));
+        return;
+      }
+      await takeTurn(caller.signal);
+      let result;
+      try {
+        result = await generate(payload, caller.signal);
+      } finally {
+        endTurn();
+      }
       if (result.status === 200) {
         res.writeHead(200, {
           "Content-Type": "application/pdf",
@@ -136,6 +185,7 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ error: result.error, details: result.details }));
       }
     } catch (e) {
+      if (caller.signal.aborted) return; // nobody is listening any more
       res.writeHead(400, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "bad request" }));
     }

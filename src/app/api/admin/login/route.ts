@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkAdminPassword, createAdminSession } from "@/lib/auth";
+import { clientIp } from "@/lib/client-ip";
 
 // In-memory brute-force throttle. Keyed by client IP: after MAX_ATTEMPTS failed
 // tries inside WINDOW_MS, the IP is locked out until the window rolls over.
@@ -8,17 +9,6 @@ import { checkAdminPassword, createAdminSession } from "@/lib/auth";
 const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_ATTEMPTS = 5;
 const attempts = new Map<string, { count: number; resetAt: number }>();
-
-function clientIp(request: Request): string {
-  // Prefer x-real-ip: on Vercel the platform sets it to the true client IP.
-  // x-forwarded-for is client-appendable, so its first hop can be spoofed to
-  // rotate past the throttle — use it only as a fallback.
-  const realIp = request.headers.get("x-real-ip");
-  if (realIp) return realIp.trim();
-  const fwd = request.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return "unknown";
-}
 
 function checkThrottle(ip: string): { limited: boolean; retryAfter: number } {
   const now = Date.now();
